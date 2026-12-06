@@ -1,0 +1,32 @@
+name: Build Night Phone APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install Android SDK platform
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Check schedule and assemble signed debug APK
+        run: |
+          mkdir -p /tmp/night-phone-tests
+          javac -d /tmp/night-phone-tests app/src/main/java/il/nightphone/guard/Schedule.java tests/ScheduleTest.java
+          java -cp /tmp/night-phone-tests ScheduleTest
+          gradle --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: night-phone-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
