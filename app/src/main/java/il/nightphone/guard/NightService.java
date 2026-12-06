@@ -23,6 +23,12 @@ public class NightService extends AccessibilityService {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WindowManager wm;
     private View overlay;
+    private TextView note;
+    private GuardSettings guard;
+    private CityTracker tracker;
+    private static CityTracker activeTracker;
+    static String diagnostic="השירות טרם התחבר";
+    static String currentCity(){return activeTracker==null?"":activeTracker.city();}
     private String foreground = "";
     private final Runnable tick = new Runnable() {
         @Override public void run() { evaluate(); handler.postDelayed(this, 1000); }
@@ -30,6 +36,9 @@ public class NightService extends AccessibilityService {
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
         wm = getSystemService(WindowManager.class);
+        guard=new GuardSettings(this);
+        if(tracker!=null)tracker.close();
+        tracker=new CityTracker(this,this::evaluate);activeTracker=tracker;
         handler.removeCallbacks(tick); handler.post(tick);
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
@@ -51,13 +60,21 @@ public class NightService extends AccessibilityService {
     private void evaluate() {
         // Fail open if telephony state cannot be checked.
         try {
-            if (!Schedule.blocked(LocalTime.now()) || checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) { hide(); return; }
+            if(guard==null||tracker==null)return;
+            String home=guard.home();
+            tracker.refresh(!home.isEmpty());
+            String city=tracker.city();
+            long remaining=guard.remaining();
+            boolean night=GuardRules.night(LocalTime.now(),home,city);
+            if(!night&&remaining<=0){diagnostic=Schedule.blocked(LocalTime.now())?"העיר אינה תואמת או אינה ידועה":"מחוץ לשעות החסימה";hide();return;}
+            if(checkSelfPermission(Manifest.permission.READ_PHONE_STATE)!=PackageManager.PERMISSION_GRANTED){diagnostic="חסרה הרשאת טלפון";hide();return;}
             TelecomManager tm = getSystemService(TelecomManager.class);
             KeyguardManager km = getSystemService(KeyguardManager.class);
             PowerManager pm = getSystemService(PowerManager.class);
-            if (tm == null || km == null || pm == null || !pm.isInteractive() || km.isKeyguardLocked() || tm.isInCall() || allowedPhone(foreground, tm)) { hide(); return; }
-            show();
-        } catch (RuntimeException ex) { hide(); }
+            if(tm==null||km==null||pm==null){diagnostic="שירות מערכת לא זמין";hide();return;}
+            if(!pm.isInteractive()||km.isKeyguardLocked()||tm.isInCall()||allowedPhone(foreground,tm)){diagnostic="מושהה: שיחה, חייגן או מסך נעילה";hide();return;}
+            show();diagnostic="חסימה פעילה";updateNote(remaining,night);
+        } catch(RuntimeException ex){diagnostic="שגיאה: "+ex.getClass().getSimpleName();hide();}
     }
     private void show() {
         if (overlay != null || wm == null) return;
@@ -66,8 +83,8 @@ public class NightService extends AccessibilityService {
         panel.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         panel.setBackgroundColor(Color.rgb(15,25,43)); panel.setClickable(true);
         int p = (int)(24 * getResources().getDisplayMetrics().density); panel.setPadding(p,p,p,p);
-        TextView title = new TextView(this); title.setText("הטלפון במנוחת לילה"); title.setTextSize(30); title.setTextColor(Color.WHITE); title.setGravity(Gravity.CENTER); panel.addView(title);
-        TextView note = new TextView(this); note.setText("השימוש חוזר ב־08:00\nשיחות טלפון זמינות כרגיל"); note.setTextColor(Color.LTGRAY); note.setTextSize(19); note.setGravity(Gravity.CENTER); note.setPadding(0,p,0,p); panel.addView(note);
+        TextView title = new TextView(this); title.setText("הטלפון במנוחה"); title.setTextSize(30); title.setTextColor(Color.WHITE); title.setGravity(Gravity.CENTER); panel.addView(title);
+        note = new TextView(this); note.setTextColor(Color.LTGRAY); note.setTextSize(19); note.setGravity(Gravity.CENTER); note.setPadding(0,p,0,p); panel.addView(note);
         Button phone = new Button(this); phone.setText("פתיחת חייגן");
         phone.setOnClickListener(v -> openPhone()); panel.addView(phone);
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-1,-1,
@@ -76,6 +93,11 @@ public class NightService extends AccessibilityService {
             PixelFormat.OPAQUE);
         wm.addView(panel,lp); overlay = panel;
     }
+    private void updateNote(long remaining,boolean night){
+        if(note==null)return;
+        note.setText((remaining>0?"חסימה ידנית: "+((remaining+59999)/60000)+" דקות נותרו\n":"")+(night?"חסימת לילה עד 08:00\n":"")+"שיחות טלפון זמינות כרגיל");
+    }
+    private void closeTracker(){if(tracker!=null)tracker.close();if(activeTracker==tracker)activeTracker=null;tracker=null;diagnostic="שירות מנותק";}
     private void openPhone() {
         try {
             Intent dial = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:"));
@@ -85,10 +107,10 @@ public class NightService extends AccessibilityService {
     }
     private void hide() {
         if (overlay == null) return;
-        View old = overlay; overlay = null;
+        View old = overlay; overlay = null; note=null;
         try { if (wm != null) wm.removeViewImmediate(old); } catch (RuntimeException ignored) {}
     }
     @Override public void onInterrupt() { hide(); }
-    @Override public boolean onUnbind(Intent intent) { handler.removeCallbacks(tick); hide(); return super.onUnbind(intent); }
-    @Override public void onDestroy() { handler.removeCallbacks(tick); hide(); super.onDestroy(); }
+    @Override public boolean onUnbind(Intent intent) { handler.removeCallbacks(tick); hide(); closeTracker(); return super.onUnbind(intent); }
+    @Override public void onDestroy() { handler.removeCallbacks(tick); hide(); closeTracker(); super.onDestroy(); }
 }

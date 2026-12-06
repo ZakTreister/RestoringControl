@@ -26,8 +26,9 @@ jobs:
       - name: Check schedule and assemble signed debug APK
         run: |
           mkdir -p /tmp/night-phone-tests
-          javac -d /tmp/night-phone-tests app/src/main/java/il/nightphone/guard/Schedule.java tests/ScheduleTest.java
+          javac -d /tmp/night-phone-tests app/src/main/java/il/nightphone/guard/Schedule.java app/src/main/java/il/nightphone/guard/GuardRules.java tests/ScheduleTest.java tests/GuardRulesTest.java
           java -cp /tmp/night-phone-tests ScheduleTest
+          java -cp /tmp/night-phone-tests GuardRulesTest
           gradle --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
