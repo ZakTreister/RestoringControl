@@ -81,11 +81,17 @@ public class NightService extends AccessibilityService {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL); panel.setGravity(Gravity.CENTER);
         panel.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        panel.setBackgroundColor(Color.rgb(15,25,43)); panel.setClickable(true);
+        panel.setBackgroundColor(Color.rgb(18,48,40)); panel.setClickable(true);
         int p = (int)(24 * getResources().getDisplayMetrics().density); panel.setPadding(p,p,p,p);
-        TextView title = new TextView(this); title.setText("הטלפון במנוחה"); title.setTextSize(30); title.setTextColor(Color.WHITE); title.setGravity(Gravity.CENTER); panel.addView(title);
+        android.widget.ImageView icon=new android.widget.ImageView(this); icon.setImageResource(R.drawable.brand_foreground);
+        panel.addView(icon,new LinearLayout.LayoutParams(p*4,p*4));
+        TextView title = new TextView(this); title.setText("מחזירים שליטה"); title.setTextSize(30); title.setTextColor(Color.WHITE); title.setGravity(Gravity.CENTER); panel.addView(title);
         note = new TextView(this); note.setTextColor(Color.LTGRAY); note.setTextSize(19); note.setGravity(Gravity.CENTER); note.setPadding(0,p,0,p); panel.addView(note);
         Button phone = new Button(this); phone.setText("פתיחת חייגן");
+        phone.setAllCaps(false); phone.setTextColor(Color.WHITE);
+        android.graphics.drawable.GradientDrawable phoneBg=new android.graphics.drawable.GradientDrawable();
+        phoneBg.setColor(Color.rgb(23,107,84));phoneBg.setCornerRadius(p/2f);
+        phone.setBackground(phoneBg); phone.setPadding(p,p/2,p,p/2);
         phone.setOnClickListener(v -> openPhone()); panel.addView(phone);
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-1,-1,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,

@@ -1,0 +1,1 @@
+<resources><color name="brand_green">#176B54</color><style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar"><item name="android:fontFamily">sans</item><item name="android:colorAccent">@color/brand_green</item><item name="android:windowLightStatusBar">true</item><item name="android:windowBackground">#F2F5F3</item></style></resources>

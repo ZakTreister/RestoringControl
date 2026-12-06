@@ -1,4 +1,7 @@
-# טלפון לילה | NightPhone
+# מחזירים שליטה | NightPhone
+
+<img src="docs/app-thumbnail.svg" width="120" alt="מחזירים שליטה app icon" />
+
 Experimental Android app for Galaxy A26. Daily local-time blocking: 21:30 inclusive until 08:00 exclusive. Phone calls and lock screen exempt. No app internet permission or screen-content access. Android system geocoding may use a network service.
 
 Build: GitHub Actions → Build Night Phone APK → download night-phone-apk and extract the signed debug APK. Android SDK 35, Gradle 8.9, JDK 17.
@@ -7,3 +10,6 @@ Before enabling accessibility, configure an accessibility shortcut to disable th
 
 ## v1.1
 Manual 15/30/60 minute blocks apply anywhere, independent of night rules. Home city is optional; blank preserves the existing night block everywhere. Set a Hebrew locality name and grant approximate and background location (Allow all the time). City updates are requested in the background; entry into the matching city triggers night blocking immediately after detection, and exit releases night blocking once detected (unless a manual block remains). Unknown or stale (>20 min) location fails open. Android can throttle location and geocoding; city names and borders are approximate. No location history or coordinates are persisted or sent to a NightPhone server. Debug signing keys may change across builds; uninstall first if Android rejects the update. Not device-tested.
+
+## v1.2
+Compact RTL dashboard with three timer buttons in one row, inline city field and save action (empty restores all-city night blocking), two-by-two permission controls, diagnostics and a separate help dialog. Native Android UI with React-inspired card styling; scroll fallback for large fonts, keyboard and small/landscape screens. New adaptive shield/lock launcher icon and matching blocking screen. Blocking logic and package ID unchanged. Verify physical layout on the Galaxy A26.
