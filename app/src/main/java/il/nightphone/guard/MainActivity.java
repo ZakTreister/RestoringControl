@@ -100,7 +100,7 @@ public class MainActivity extends Activity {
         add(permissions,pr1,5);add(permissions,pr2,5);
         add(permissions,text("מיקום ברקע נדרש רק להגבלת הלילה לעיר.",12,MUTED,false),4);
         add(panel,permissions,gap);
-        TextView help=text("עזרה ובטיחות  ·  גרסה 1.2.1",12,PRIMARY,true);
+        TextView help=text("עזרה ובטיחות  ·  גרסה 1.2.2",12,PRIMARY,true);
         help.setGravity(Gravity.CENTER);help.setMinHeight(dp(38));help.setOnClickListener(v->showHelp());
         add(panel,help,0);
 
@@ -172,7 +172,7 @@ public class MainActivity extends Activity {
     }
     private void showHelp(){
         new AlertDialog.Builder(this).setTitle("עזרה ובטיחות")
-            .setMessage("הפעל הרשאת טלפון ושירות נגישות. בהגדרות נגישות הגדר קיצור דרך לכיבוי במקרה הצורך.\n\nלהגבלת הלילה לעיר, שמור את שם העיר בעברית והפעל מיקום משוער ומיקום ברקע (הרשאות ← מיקום ← אפשר כל הזמן). החסימה תתחיל עם זיהוי העיר בלילה. אם העיר אינה ידועה, החסימה הלילית מושהית.\n\nבדוק ששיחות נכנסות ויוצאות פועלות. החסימה אינה בלתי ניתנת לעקיפה.")
+            .setMessage("הפעל הרשאת טלפון ושירות נגישות. זיהוי החייגן מחייב גישה לחלונות דרך נגישות; האפליקציה משתמשת רק במזהה החבילה ולא קוראת טקסט או רכיבי מסך. בהגדרות נגישות הגדר קיצור דרך לכיבוי במקרה הצורך.\n\nלהגבלת הלילה לעיר, שמור את שם העיר בעברית והפעל מיקום משוער ומיקום ברקע (הרשאות ← מיקום ← אפשר כל הזמן). החסימה תתחיל עם זיהוי העיר בלילה. אם העיר אינה ידועה, החסימה הלילית מושהית.\n\nבדוק ששיחות נכנסות ויוצאות פועלות. החסימה אינה בלתי ניתנת לעקיפה.")
             .setPositiveButton("הבנתי",null).show();
     }
     private boolean enabled(){

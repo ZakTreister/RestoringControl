@@ -15,6 +15,11 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityWindowInfo;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.os.Build;
+import java.util.ArrayList;
+import java.util.List;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -29,11 +34,8 @@ public class NightService extends AccessibilityService {
     private static CityTracker activeTracker;
     static String diagnostic="השירות טרם התחבר";
     static String currentCity(){return activeTracker==null?"":activeTracker.city();}
-    private String foreground = "";
-    private String homePackage = "";
-    private boolean waitingForHome;
     private Button dialButton;
-    private final Runnable launchAfterHome = this::launchDialer;
+    private final Runnable refreshWindows = this::evaluate;
     private final Runnable launchTimeout = () -> {
         if (overlay != null && dialButton != null) {
             dialButton.setEnabled(true);
@@ -52,25 +54,39 @@ public class NightService extends AccessibilityService {
         handler.removeCallbacks(tick); handler.post(tick);
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || event.getPackageName() == null) return;
-        String pkg = event.getPackageName().toString();
-        if (overlay != null && pkg.equals(getPackageName())) return;
-        foreground = pkg; evaluate();
-        if (waitingForHome && !homePackage.isEmpty() && homePackage.equals(pkg)) {
-            // Wait briefly for the launcher's transition to settle.
-            handler.removeCallbacks(launchAfterHome);
-            handler.postDelayed(launchAfterHome, 150);
-        }
+        int type=event.getEventType();
+        if(type!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && type!=AccessibilityEvent.TYPE_WINDOWS_CHANGED)return;
+        // Re-read actual windows instead of caching the package from an event.
+        handler.removeCallbacks(refreshWindows);
+        handler.postDelayed(refreshWindows,80);
     }
-    private boolean allowedPhone(String pkg, TelecomManager tm) {
-        String dialer = tm.getDefaultDialerPackage();
-        return (dialer != null && dialer.equals(pkg))
-            || "com.samsung.android.dialer".equals(pkg)
-            || "com.samsung.android.incallui".equals(pkg)
-            || "com.android.incallui".equals(pkg)
-            || "com.android.server.telecom".equals(pkg)
-            || "com.android.phone".equals(pkg)
-            || "com.android.dialer".equals(pkg);
+    private boolean dialerInForeground(TelecomManager tm) {
+        List<AccessibilityWindowInfo> windows=null;
+        try {
+            windows=getWindows();
+            List<PhoneWindowPolicy.Window> candidates=new ArrayList<>();
+            for(AccessibilityWindowInfo window:windows){
+                if(window.getType()!=AccessibilityWindowInfo.TYPE_APPLICATION)continue;
+                if(window.isInPictureInPictureMode())continue;
+                AccessibilityNodeInfo root=null;
+                String pkg="";
+                try {
+                    // Read only the package identifier of the root. Never inspect text or children.
+                    root=Build.VERSION.SDK_INT>=33?window.getRoot(0):window.getRoot();
+                    if(root!=null && root.getPackageName()!=null)pkg=root.getPackageName().toString();
+                }catch(RuntimeException ignored){}finally{
+                    if(root!=null && Build.VERSION.SDK_INT<33)root.recycle();
+                }
+                candidates.add(new PhoneWindowPolicy.Window(pkg,window.getLayer(),window.isFocused()));
+            }
+            return PhoneWindowPolicy.dialerInForeground(candidates,tm.getDefaultDialerPackage());
+        }catch(RuntimeException ignored){
+            // Unknown window must not exempt a non-phone app; real calls are checked separately.
+            return false;
+        }finally{
+            if(windows!=null && Build.VERSION.SDK_INT<33)
+                for(AccessibilityWindowInfo window:windows)window.recycle();
+        }
     }
     private void evaluate() {
         // Fail open if telephony state cannot be checked.
@@ -87,7 +103,7 @@ public class NightService extends AccessibilityService {
             KeyguardManager km = getSystemService(KeyguardManager.class);
             PowerManager pm = getSystemService(PowerManager.class);
             if(tm==null||km==null||pm==null){diagnostic="שירות מערכת לא זמין";hide();return;}
-            if(!pm.isInteractive()||km.isKeyguardLocked()||tm.isInCall()||(!waitingForHome&&allowedPhone(foreground,tm))){diagnostic="מושהה: שיחה, חייגן או מסך נעילה";hide();return;}
+            if(!pm.isInteractive()||km.isKeyguardLocked()||tm.isInCall()||dialerInForeground(tm)){diagnostic="מושהה: שיחה, חייגן או מסך נעילה";hide();return;}
             show();diagnostic="חסימה פעילה";updateNote(remaining,night);
         } catch(RuntimeException ex){diagnostic="שגיאה: "+ex.getClass().getSimpleName();hide();}
     }
@@ -120,66 +136,36 @@ public class NightService extends AccessibilityService {
     }
     private void closeTracker(){if(tracker!=null)tracker.close();if(activeTracker==tracker)activeTracker=null;tracker=null;diagnostic="שירות מנותק";}
     private void openPhone() {
-        if (overlay == null || waitingForHome) return;
+        if(overlay==null)return;
+        // If the dialer is already foreground, evaluation alone removes the overlay.
+        evaluate();
+        if(overlay==null)return;
         try {
-            TelecomManager tm = getSystemService(TelecomManager.class);
-            if (tm == null || tm.isInCall()) { evaluate(); return; }
+            TelecomManager tm=getSystemService(TelecomManager.class);
+            if(tm==null)return;
             handler.removeCallbacks(launchTimeout);
-            if (dialButton != null) {
-                dialButton.setEnabled(false);
-                dialButton.setText("פותח חייגן…");
-            }
-            // An already-running dialer may receive onNewIntent without a new
-            // window event. Move to HOME behind the overlay first, then relaunch.
-            Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
-            android.content.pm.ResolveInfo resolved = getPackageManager().resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
-            homePackage = resolved != null && resolved.activityInfo != null ? resolved.activityInfo.packageName : "";
-            waitingForHome = true;
-            boolean moved = performGlobalAction(GLOBAL_ACTION_HOME);
-            handler.removeCallbacks(launchAfterHome);
-            // Fallback for launchers that do not emit a window-state event.
-            handler.postDelayed(launchAfterHome, moved ? 750 : 0);
-        } catch (RuntimeException ex) {
-            waitingForHome = false;
-            launchTimeout.run();
-        }
-    }
-    private void launchDialer() {
-        if (!waitingForHome || overlay == null) return;
-        waitingForHome = false;
-        handler.removeCallbacks(launchAfterHome);
-        try {
-            TelecomManager tm = getSystemService(TelecomManager.class);
-            if (tm == null || tm.isInCall()) { evaluate(); return; }
-            // Do not trust the foreground value from before the HOME handoff.
-            // Only an observed dialer window (or a real call) can remove the overlay.
-            foreground = "";
-            Intent dial = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:"));
+            if(dialButton!=null){dialButton.setEnabled(false);dialButton.setText("פותח חייגן…");}
+            Intent dial=new Intent(Intent.ACTION_DIAL,Uri.parse("tel:"));
             dial.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            String defaultDialer = tm.getDefaultDialerPackage();
-            if (defaultDialer != null) {
-                dial.setPackage(defaultDialer);
-                if (dial.resolveActivity(getPackageManager()) == null) dial.setPackage(null);
+            String pkg=tm.getDefaultDialerPackage();
+            if(pkg!=null){
+                dial.setPackage(pkg);
+                if(dial.resolveActivity(getPackageManager())==null)dial.setPackage(null);
             }
             startActivity(dial);
-            handler.postDelayed(launchTimeout, 2500);
-        } catch (RuntimeException ex) {
-            // A failed launch must not unlock other apps.
-            launchTimeout.run();
-        }
-    }
-    private void cancelDialerLaunch() {
-        waitingForHome = false;
-        handler.removeCallbacks(launchAfterHome);
-        handler.removeCallbacks(launchTimeout);
+            // A reused task need not emit a window event; the recurring tick also checks.
+            handler.removeCallbacks(refreshWindows);
+            handler.postDelayed(refreshWindows,150);
+            handler.postDelayed(launchTimeout,2500);
+        }catch(RuntimeException ex){launchTimeout.run();}
     }
     private void hide() {
-        cancelDialerLaunch();
+        handler.removeCallbacks(launchTimeout);
         if (overlay == null) return;
         View old = overlay; overlay = null; note=null; dialButton=null;
         try { if (wm != null) wm.removeViewImmediate(old); } catch (RuntimeException ignored) {}
     }
     @Override public void onInterrupt() { hide(); }
-    @Override public boolean onUnbind(Intent intent) { handler.removeCallbacks(tick); hide(); closeTracker(); return super.onUnbind(intent); }
-    @Override public void onDestroy() { handler.removeCallbacks(tick); hide(); closeTracker(); super.onDestroy(); }
+    @Override public boolean onUnbind(Intent intent) { handler.removeCallbacks(tick); handler.removeCallbacks(refreshWindows); hide(); closeTracker(); return super.onUnbind(intent); }
+    @Override public void onDestroy() { handler.removeCallbacks(tick); handler.removeCallbacks(refreshWindows); hide(); closeTracker(); super.onDestroy(); }
 }

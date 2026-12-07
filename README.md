@@ -2,7 +2,7 @@
 
 <img src="docs/app-thumbnail.svg" width="120" alt="מחזירים שליטה app icon" />
 
-Experimental Android app for Galaxy A26. Daily local-time blocking: 21:30 inclusive until 08:00 exclusive. Phone calls and lock screen exempt. No app internet permission or screen-content access. Android system geocoding may use a network service.
+Experimental Android app for Galaxy A26. Daily local-time blocking: 21:30 inclusive until 08:00 exclusive. Phone calls and lock screen exempt. No app internet permission. Accessibility window retrieval is enabled as of v1.2.2; the implementation reads only window package identifiers, not text or child nodes. Android system geocoding may use a network service.
 
 Build: GitHub Actions → Build Night Phone APK → download night-phone-apk and extract the signed debug APK. Android SDK 35, Gradle 8.9, JDK 17.
 
@@ -16,3 +16,6 @@ Compact RTL dashboard with three timer buttons in one row, inline city field and
 
 ## v1.2.1
 Dialer handoff: on tapping the dialer button while blocked, move to HOME behind the overlay and relaunch the default dialer (launcher event or bounded timeout). The overlay remains until the phone app is observed or an active call is detected. Failed launches allow retry rather than unlocking other apps. No screen-content permission added. Device regression: test from HOME, from a non-phone app with a previous dialer task, and with the dialer already open; return to HOME and verify blocking resumes. Test incoming/outgoing calls and schedule expiration during the transition. Galaxy A26 device verification pending.
+
+## v1.2.2
+Replaces HOME handoff with direct foreground-window detection using AccessibilityService.getWindows(), refreshed on window events and the existing one-second tick. The accessibility overlay is excluded by filtering application windows; PiP is not a foreground candidate. A dialer-only interactive application window set exempts the dialer. Mixed or unknown application windows remain blocked; real calls and lock screen remain exempt. No stale package-event fallback. Dialer button only launches the dialer if it is not already exempt. Android requires canRetrieveWindowContent and flagRetrieveInteractiveWindows for window retrieval; this expands the capability, but implementation uses only the root package identifier (not text, children, screenshots, or stored window history). Re-enable accessibility if required after update. Physical Samsung testing still required.
