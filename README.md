@@ -13,3 +13,6 @@ Manual 15/30/60 minute blocks apply anywhere, independent of night rules. Home c
 
 ## v1.2
 Compact RTL dashboard with three timer buttons in one row, inline city field and save action (empty restores all-city night blocking), two-by-two permission controls, diagnostics and a separate help dialog. Native Android UI with React-inspired card styling; scroll fallback for large fonts, keyboard and small/landscape screens. New adaptive shield/lock launcher icon and matching blocking screen. Blocking logic and package ID unchanged. Verify physical layout on the Galaxy A26.
+
+## v1.2.1
+Dialer handoff: on tapping the dialer button while blocked, move to HOME behind the overlay and relaunch the default dialer (launcher event or bounded timeout). The overlay remains until the phone app is observed or an active call is detected. Failed launches allow retry rather than unlocking other apps. No screen-content permission added. Device regression: test from HOME, from a non-phone app with a previous dialer task, and with the dialer already open; return to HOME and verify blocking resumes. Test incoming/outgoing calls and schedule expiration during the transition. Galaxy A26 device verification pending.

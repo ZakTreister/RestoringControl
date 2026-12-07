@@ -30,6 +30,16 @@ public class NightService extends AccessibilityService {
     static String diagnostic="השירות טרם התחבר";
     static String currentCity(){return activeTracker==null?"":activeTracker.city();}
     private String foreground = "";
+    private String homePackage = "";
+    private boolean waitingForHome;
+    private Button dialButton;
+    private final Runnable launchAfterHome = this::launchDialer;
+    private final Runnable launchTimeout = () -> {
+        if (overlay != null && dialButton != null) {
+            dialButton.setEnabled(true);
+            dialButton.setText("נסה לפתוח חייגן שוב");
+        }
+    };
     private final Runnable tick = new Runnable() {
         @Override public void run() { evaluate(); handler.postDelayed(this, 1000); }
     };
@@ -46,6 +56,11 @@ public class NightService extends AccessibilityService {
         String pkg = event.getPackageName().toString();
         if (overlay != null && pkg.equals(getPackageName())) return;
         foreground = pkg; evaluate();
+        if (waitingForHome && !homePackage.isEmpty() && homePackage.equals(pkg)) {
+            // Wait briefly for the launcher's transition to settle.
+            handler.removeCallbacks(launchAfterHome);
+            handler.postDelayed(launchAfterHome, 150);
+        }
     }
     private boolean allowedPhone(String pkg, TelecomManager tm) {
         String dialer = tm.getDefaultDialerPackage();
@@ -72,7 +87,7 @@ public class NightService extends AccessibilityService {
             KeyguardManager km = getSystemService(KeyguardManager.class);
             PowerManager pm = getSystemService(PowerManager.class);
             if(tm==null||km==null||pm==null){diagnostic="שירות מערכת לא זמין";hide();return;}
-            if(!pm.isInteractive()||km.isKeyguardLocked()||tm.isInCall()||allowedPhone(foreground,tm)){diagnostic="מושהה: שיחה, חייגן או מסך נעילה";hide();return;}
+            if(!pm.isInteractive()||km.isKeyguardLocked()||tm.isInCall()||(!waitingForHome&&allowedPhone(foreground,tm))){diagnostic="מושהה: שיחה, חייגן או מסך נעילה";hide();return;}
             show();diagnostic="חסימה פעילה";updateNote(remaining,night);
         } catch(RuntimeException ex){diagnostic="שגיאה: "+ex.getClass().getSimpleName();hide();}
     }
@@ -87,7 +102,7 @@ public class NightService extends AccessibilityService {
         panel.addView(icon,new LinearLayout.LayoutParams(p*4,p*4));
         TextView title = new TextView(this); title.setText("מחזירים שליטה"); title.setTextSize(30); title.setTextColor(Color.WHITE); title.setGravity(Gravity.CENTER); panel.addView(title);
         note = new TextView(this); note.setTextColor(Color.LTGRAY); note.setTextSize(19); note.setGravity(Gravity.CENTER); note.setPadding(0,p,0,p); panel.addView(note);
-        Button phone = new Button(this); phone.setText("פתיחת חייגן");
+        Button phone = new Button(this); dialButton = phone; phone.setText("פתיחת חייגן");
         phone.setAllCaps(false); phone.setTextColor(Color.WHITE);
         android.graphics.drawable.GradientDrawable phoneBg=new android.graphics.drawable.GradientDrawable();
         phoneBg.setColor(Color.rgb(23,107,84));phoneBg.setCornerRadius(p/2f);
@@ -105,15 +120,63 @@ public class NightService extends AccessibilityService {
     }
     private void closeTracker(){if(tracker!=null)tracker.close();if(activeTracker==tracker)activeTracker=null;tracker=null;diagnostic="שירות מנותק";}
     private void openPhone() {
+        if (overlay == null || waitingForHome) return;
         try {
+            TelecomManager tm = getSystemService(TelecomManager.class);
+            if (tm == null || tm.isInCall()) { evaluate(); return; }
+            handler.removeCallbacks(launchTimeout);
+            if (dialButton != null) {
+                dialButton.setEnabled(false);
+                dialButton.setText("פותח חייגן…");
+            }
+            // An already-running dialer may receive onNewIntent without a new
+            // window event. Move to HOME behind the overlay first, then relaunch.
+            Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+            android.content.pm.ResolveInfo resolved = getPackageManager().resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
+            homePackage = resolved != null && resolved.activityInfo != null ? resolved.activityInfo.packageName : "";
+            waitingForHome = true;
+            boolean moved = performGlobalAction(GLOBAL_ACTION_HOME);
+            handler.removeCallbacks(launchAfterHome);
+            // Fallback for launchers that do not emit a window-state event.
+            handler.postDelayed(launchAfterHome, moved ? 750 : 0);
+        } catch (RuntimeException ex) {
+            waitingForHome = false;
+            launchTimeout.run();
+        }
+    }
+    private void launchDialer() {
+        if (!waitingForHome || overlay == null) return;
+        waitingForHome = false;
+        handler.removeCallbacks(launchAfterHome);
+        try {
+            TelecomManager tm = getSystemService(TelecomManager.class);
+            if (tm == null || tm.isInCall()) { evaluate(); return; }
+            // Do not trust the foreground value from before the HOME handoff.
+            // Only an observed dialer window (or a real call) can remove the overlay.
+            foreground = "";
             Intent dial = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:"));
             dial.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            String defaultDialer = tm.getDefaultDialerPackage();
+            if (defaultDialer != null) {
+                dial.setPackage(defaultDialer);
+                if (dial.resolveActivity(getPackageManager()) == null) dial.setPackage(null);
+            }
             startActivity(dial);
-        } catch (RuntimeException ex) { hide(); }
+            handler.postDelayed(launchTimeout, 2500);
+        } catch (RuntimeException ex) {
+            // A failed launch must not unlock other apps.
+            launchTimeout.run();
+        }
+    }
+    private void cancelDialerLaunch() {
+        waitingForHome = false;
+        handler.removeCallbacks(launchAfterHome);
+        handler.removeCallbacks(launchTimeout);
     }
     private void hide() {
+        cancelDialerLaunch();
         if (overlay == null) return;
-        View old = overlay; overlay = null; note=null;
+        View old = overlay; overlay = null; note=null; dialButton=null;
         try { if (wm != null) wm.removeViewImmediate(old); } catch (RuntimeException ignored) {}
     }
     @Override public void onInterrupt() { hide(); }

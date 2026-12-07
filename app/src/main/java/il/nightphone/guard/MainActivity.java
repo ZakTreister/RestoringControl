@@ -100,7 +100,7 @@ public class MainActivity extends Activity {
         add(permissions,pr1,5);add(permissions,pr2,5);
         add(permissions,text("מיקום ברקע נדרש רק להגבלת הלילה לעיר.",12,MUTED,false),4);
         add(panel,permissions,gap);
-        TextView help=text("עזרה ובטיחות  ·  גרסה 1.2",12,PRIMARY,true);
+        TextView help=text("עזרה ובטיחות  ·  גרסה 1.2.1",12,PRIMARY,true);
         help.setGravity(Gravity.CENTER);help.setMinHeight(dp(38));help.setOnClickListener(v->showHelp());
         add(panel,help,0);
 
