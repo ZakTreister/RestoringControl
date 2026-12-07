@@ -3,3 +3,12 @@
 **/build/
 .idea/
 *.iml
+
+# Never commit signing keys or local signing credentials
+*.jks
+*.keystore
+*.p12
+*.pfx
+.env
+.env.*
+/nightphone-signing/

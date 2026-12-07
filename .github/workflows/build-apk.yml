@@ -10,6 +10,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -23,16 +25,40 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - name: Verify SDK tools
         run: sdkmanager --version
-      - name: Check schedule and assemble signed debug APK
+      - name: Check permanent signing configuration
+        env:
+          NIGHTPHONE_KEYSTORE_B64: ${{ secrets.NIGHTPHONE_KEYSTORE_B64 }}
+          NIGHTPHONE_KEYSTORE_PASSWORD: ${{ secrets.NIGHTPHONE_KEYSTORE_PASSWORD }}
+        run: |
+          if [[ -z "$NIGHTPHONE_KEYSTORE_B64" || -z "$NIGHTPHONE_KEYSTORE_PASSWORD" ]]; then
+            echo '::error::Permanent signing secrets missing. Run scripts/setup-signing.sh once, then rerun this workflow.'
+            exit 1
+          fi
+      - name: Check schedule and assemble unsigned release APK
         run: |
           mkdir -p /tmp/night-phone-tests
           javac -d /tmp/night-phone-tests app/src/main/java/il/nightphone/guard/Schedule.java app/src/main/java/il/nightphone/guard/GuardRules.java tests/ScheduleTest.java tests/GuardRulesTest.java app/src/main/java/il/nightphone/guard/PhoneWindowPolicy.java tests/PhoneWindowPolicyTest.java
           java -cp /tmp/night-phone-tests ScheduleTest
           java -cp /tmp/night-phone-tests GuardRulesTest
           java -cp /tmp/night-phone-tests PhoneWindowPolicyTest
-          gradle --no-daemon assembleDebug
+          gradle --no-daemon assembleRelease
+      - name: Sign and verify release APK
+        shell: bash
+        env:
+          NIGHTPHONE_KEYSTORE_B64: ${{ secrets.NIGHTPHONE_KEYSTORE_B64 }}
+          NIGHTPHONE_KEYSTORE_PASSWORD: ${{ secrets.NIGHTPHONE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keyfile=$(mktemp "$RUNNER_TEMP/nightphone-signing.XXXXXX.p12")
+          trap 'rm -f "$keyfile" "$RUNNER_TEMP/nightphone-aligned.apk"' EXIT
+          printf '%s' "$NIGHTPHONE_KEYSTORE_B64" | base64 --decode > "$keyfile"
+          tools="${ANDROID_HOME:?Android SDK missing}/build-tools/35.0.0"
+          "$tools/zipalign" -P 16 -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/nightphone-aligned.apk"
+          "$tools/apksigner" sign --ks "$keyfile" --ks-type PKCS12 --ks-key-alias nightphone --ks-pass env:NIGHTPHONE_KEYSTORE_PASSWORD --key-pass env:NIGHTPHONE_KEYSTORE_PASSWORD --out "$RUNNER_TEMP/nightphone.apk" "$RUNNER_TEMP/nightphone-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/nightphone.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: night-phone-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ runner.temp }}/nightphone.apk
           if-no-files-found: error
