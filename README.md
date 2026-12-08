@@ -1,4 +1,4 @@
-# מחזירים שליטה | NightPhone
+# מחזירים שליטה | RestoringControl
 
 <img src="docs/app-thumbnail.svg" width="120" alt="מחזירים שליטה app icon" />
 
@@ -27,10 +27,10 @@ One-time owner setup (Linux, macOS or WSL with GitHub CLI, JDK 17 and OpenSSL):
 
 ```sh
 gh auth login
-git clone https://github.com/ZakTreister/NightPhone.git
-cd NightPhone
+git clone https://github.com/ZakTreister/RestoringControl.git
+cd RestoringControl
 bash scripts/setup-signing.sh
-gh workflow run build-apk.yml --repo ZakTreister/NightPhone --ref main
+gh workflow run build-apk.yml --repo ZakTreister/RestoringControl --ref main
 ```
 
 The script generates a private key and random password under `~/.nightphone-signing/` and uploads their values as `NIGHTPHONE_KEYSTORE_B64` and `NIGHTPHONE_KEYSTORE_PASSWORD` without printing them. Keep an encrypted backup of BOTH files. Do not commit them, attach them to issues, or rotate them to fix a build. If a secret upload is interrupted, restore the missing secret from the original local backup, never regenerate the key. The script refuses automatic overwrites when secrets already exist. Repository settings: Actions secrets. The APK signing step verifies its signature and prints only public certificate information. Compare SHA-256 signing certificate fingerprints across releases.

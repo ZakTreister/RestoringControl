@@ -2,7 +2,7 @@
 # Run locally, NOT in GitHub Actions. Never commit the signing key or password.
 set -euo pipefail
 umask 077
-repo="ZakTreister/NightPhone"
+repo="ZakTreister/RestoringControl"
 dir="$HOME/.nightphone-signing"
 key="$dir/nightphone.p12"
 password="$dir/password"
