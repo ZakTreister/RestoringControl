@@ -20,6 +20,8 @@ final class CityTracker implements LocationListener {
     private String city="";
     private long cityFix=-1, attemptedFix=-1, lastAttempt=-60000L, lastPoll=-60000L;
     private Location pending;
+    private boolean locationUnavailable;
+    private long minimumFix=-1;
     CityTracker(Context c,Runnable callback){context=c;manager=c.getSystemService(LocationManager.class);changed=callback;}
     static boolean allowed(Context c){
         return c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED
@@ -35,8 +37,20 @@ final class CityTracker implements LocationListener {
     String city(){return allowed(context)&&locationOn()&&cityFix>=0&&SystemClock.elapsedRealtime()-cityFix<=FRESH?city:"";}
     void refresh(boolean needed){
         if(closed)return;
-        if(!needed||!allowed(context)||!locationOn()){
-            if(listening||cityFix>=0||busy){stop();generation++;city="";cityFix=-1;pending=null;attemptedFix=-1;}
+        boolean available=allowed(context)&&locationOn();
+        if(!available){
+            if(!locationUnavailable){
+                // After location is restored, pre-disable cached fixes cannot unlock the phone.
+                locationUnavailable=true; minimumFix=SystemClock.elapsedRealtime();
+                invalidate();
+            }
+            return;
+        }
+        if(locationUnavailable){
+            locationUnavailable=false; minimumFix=SystemClock.elapsedRealtime(); lastPoll=-INTERVAL;
+        }
+        if(!needed){
+            if(listening||cityFix>=0||pending!=null)invalidate();
             return;
         }
         if(!listening){
@@ -61,7 +75,7 @@ final class CityTracker implements LocationListener {
         resolvePending();
     }
     @Override public void onLocationChanged(Location location){
-        if(closed||!allowed(context)||!locationOn()||SystemClock.elapsedRealtime()-fix(location)>FRESH)return;
+        if(closed||!allowed(context)||!locationOn()||fix(location)<minimumFix||SystemClock.elapsedRealtime()-fix(location)>FRESH)return;
         if(pending==null||fix(location)>fix(pending))pending=new Location(location);
         resolvePending();
     }
@@ -80,7 +94,7 @@ final class CityTracker implements LocationListener {
             final String resolved=found;
             main.post(()->{
                 busy=false;
-                if(closed||gen!=generation||!allowed(context)||!locationOn())return;
+                if(closed||gen!=generation||f<minimumFix||!allowed(context)||!locationOn())return;
                 city=resolved;cityFix=f;
                 changed.run();
                 resolvePending();
@@ -88,8 +102,9 @@ final class CityTracker implements LocationListener {
         });
     }
     @Override public void onProviderEnabled(String provider){lastPoll=-INTERVAL;}
-    @Override public void onProviderDisabled(String provider){lastPoll=-INTERVAL;if(!locationOn()){city="";cityFix=-1;changed.run();}}
+    @Override public void onProviderDisabled(String provider){lastPoll=-INTERVAL;if(!locationOn()){locationUnavailable=true;minimumFix=SystemClock.elapsedRealtime();invalidate();changed.run();}}
     @Override public void onStatusChanged(String provider,int status,Bundle extras){}
+    private void invalidate(){stop();generation++;city="";cityFix=-1;pending=null;attemptedFix=-1;lastPoll=-INTERVAL;}
     private void stop(){if(listening&&manager!=null)try{manager.removeUpdates(this);}catch(RuntimeException ignored){}listening=false;}
     void close(){closed=true;generation++;stop();worker.shutdownNow();}
 }

@@ -97,14 +97,15 @@ public class NightService extends AccessibilityService {
             String city=tracker.city();
             long remaining=guard.remaining();
             boolean night=GuardRules.night(LocalTime.now(),home,city);
-            if(!night&&remaining<=0){diagnostic=Schedule.blocked(LocalTime.now())?"העיר אינה תואמת או אינה ידועה":"מחוץ לשעות החסימה";hide();return;}
+            if(!night&&remaining<=0){diagnostic=Schedule.blocked(LocalTime.now())?"זוהתה עיר אחרת":"מחוץ לשעות החסימה";hide();return;}
             if(checkSelfPermission(Manifest.permission.READ_PHONE_STATE)!=PackageManager.PERMISSION_GRANTED){diagnostic="חסרה הרשאת טלפון";hide();return;}
             TelecomManager tm = getSystemService(TelecomManager.class);
             KeyguardManager km = getSystemService(KeyguardManager.class);
             PowerManager pm = getSystemService(PowerManager.class);
             if(tm==null||km==null||pm==null){diagnostic="שירות מערכת לא זמין";hide();return;}
             if(!pm.isInteractive()||km.isKeyguardLocked()||tm.isInCall()||dialerInForeground(tm)){diagnostic="מושהה: שיחה, חייגן או מסך נעילה";hide();return;}
-            show();diagnostic="חסימה פעילה";updateNote(remaining,night);
+            show();boolean unknownCity=night&&!GuardRules.cityKey(home).isEmpty()&&GuardRules.cityKey(city).isEmpty();
+            diagnostic=unknownCity?"חסימת לילה פעילה: מיקום לא זמין":"חסימה פעילה";updateNote(remaining,night,unknownCity);
         } catch(RuntimeException ex){diagnostic="שגיאה: "+ex.getClass().getSimpleName();hide();}
     }
     private void show() {
@@ -130,9 +131,9 @@ public class NightService extends AccessibilityService {
             PixelFormat.OPAQUE);
         wm.addView(panel,lp); overlay = panel;
     }
-    private void updateNote(long remaining,boolean night){
+    private void updateNote(long remaining,boolean night,boolean unknownCity){
         if(note==null)return;
-        note.setText((remaining>0?"חסימה ידנית: "+((remaining+59999)/60000)+" דקות נותרו\n":"")+(night?"חסימת לילה עד 08:00\n":"")+"שיחות טלפון זמינות כרגיל");
+        note.setText((remaining>0?"חסימה ידנית: "+((remaining+59999)/60000)+" דקות נותרו\n":"")+(night?"חסימת לילה עד 08:00\n":"")+(unknownCity?"המיקום אינו מזוהה — החסימה נשארת פעילה\n":"")+"שיחות טלפון זמינות כרגיל");
     }
     private void closeTracker(){if(tracker!=null)tracker.close();if(activeTracker==tracker)activeTracker=null;tracker=null;diagnostic="שירות מנותק";}
     private void openPhone() {

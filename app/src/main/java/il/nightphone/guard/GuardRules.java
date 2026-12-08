@@ -12,7 +12,9 @@ public final class GuardRules {
     public static boolean night(LocalTime time,String home,String detected) {
         if(!Schedule.blocked(time)) return false;
         String wanted=cityKey(home);
-        return wanted.isEmpty() || wanted.equals(cityKey(detected));
+        // At night, only a positively identified different city may exempt the device.
+        String actual=cityKey(detected);
+        return wanted.isEmpty() || actual.isEmpty() || wanted.equals(actual);
     }
     public static boolean blocked(LocalTime time,String home,String detected,long remaining) {
         return remaining>0 || night(time,home,detected);
