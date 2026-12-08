@@ -37,10 +37,11 @@ jobs:
       - name: Check schedule and assemble unsigned release APK
         run: |
           mkdir -p /tmp/night-phone-tests
-          javac -d /tmp/night-phone-tests app/src/main/java/il/nightphone/guard/Schedule.java app/src/main/java/il/nightphone/guard/GuardRules.java tests/ScheduleTest.java tests/GuardRulesTest.java app/src/main/java/il/nightphone/guard/PhoneWindowPolicy.java tests/PhoneWindowPolicyTest.java
+          javac -d /tmp/night-phone-tests app/src/main/java/il/nightphone/guard/Schedule.java app/src/main/java/il/nightphone/guard/GuardRules.java tests/ScheduleTest.java tests/GuardRulesTest.java app/src/main/java/il/nightphone/guard/PhoneWindowPolicy.java tests/PhoneWindowPolicyTest.java app/src/main/java/il/nightphone/guard/NightLatch.java tests/NightLatchTest.java
           java -cp /tmp/night-phone-tests ScheduleTest
           java -cp /tmp/night-phone-tests GuardRulesTest
           java -cp /tmp/night-phone-tests PhoneWindowPolicyTest
+          java -cp /tmp/night-phone-tests NightLatchTest
           gradle --no-daemon assembleRelease
       - name: Sign and verify release APK
         shell: bash
